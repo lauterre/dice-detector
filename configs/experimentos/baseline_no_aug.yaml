@@ -1,0 +1,29 @@
+seed: 42
+device: auto
+output_dir: runs/experimentos/baseline_no_aug/s42
+
+data:
+  train_manifest: annotations/reviewed/train_manifest.jsonl
+  valid_manifest: annotations/reviewed/valid_manifest.jsonl
+  image_size: 320
+  num_workers: 2
+  train_fraction: 1.0
+  min_examples_per_class: 1
+  train_augment: false
+  train_composite_prob: 0.0
+
+model:
+  base_channels: 32
+  num_scales: 3
+
+train:
+  epochs: 60
+  batch_size: 16
+  learning_rate: 0.001
+  min_learning_rate: 0.00001
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  patience: 12
+  bbox_loss_weight: 5.0
+  objectness_loss_weight: 1.0
+  class_loss_weight: 1.0

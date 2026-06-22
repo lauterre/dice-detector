@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+models/
+*.pt
+*.pth
+.streamlit/
+.ipynb_checkpoints/
+
+# Large/local artifacts backed up outside GitHub.
+data/
+dice/
+reports/
+runs/
+models/
+annotations/auto/

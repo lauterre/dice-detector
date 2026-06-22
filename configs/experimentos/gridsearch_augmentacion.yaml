@@ -1,0 +1,112 @@
+experiment_set: augmentacion_vs_baseline
+version: 1
+description: Comparacion minima entre baseline sin augmentacion y estrategias futuras.
+
+base:
+  train_manifest: annotations/reviewed/train_manifest.jsonl
+  valid_manifest: annotations/reviewed/valid_manifest.jsonl
+  image_size: 320
+  model:
+    base_channels: 32
+    num_scales: 3
+  train:
+    batch_size: 16
+    learning_rate: 0.001
+    min_learning_rate: 0.00001
+    weight_decay: 0.0005
+    bbox_loss_weight: 5.0
+    objectness_loss_weight: 1.0
+    class_loss_weight: 1.0
+
+naming:
+  output_root: runs/experimentos
+  run_id_template: "{date}_{stage}_{strategy}_s{seed}_f{train_fraction}_lr{learning_rate}_cp{train_composite_prob}"
+  examples:
+    - "20260617_grid_baseline_no_aug_s42_f025_lr0.001_cp0.00"
+    - "20260617_full_aug_geom_photo_composite25_s1337_f100_lr0.001_cp0.25"
+
+seeds:
+  gridsearch: [42]
+  confirmation: [42, 1337, 2026]
+
+subsampling:
+  strategy: stratified_random_by_class
+  train_fraction: 0.25
+  min_examples_per_class: 1
+  valid_fraction: 1.0
+  subset_manifest_template: annotations/experimentos/subsets/seed_{seed}/train_f{train_fraction}.jsonl
+  notes:
+    - Usar siempre el valid completo y sin augmentacion para elegir candidatos.
+    - Mantener la misma submuestra por seed para todas las estrategias del grid.
+    - Si una clase tiene pocos ejemplos, conservar al menos min_examples_per_class.
+
+stages:
+  gridsearch:
+    epochs: 15
+    patience: 5
+    train_fraction: 0.25
+    seeds: gridsearch
+    purpose: Descartar rapidamente estrategias debiles antes de entrenar completo.
+  confirmation:
+    epochs: 60
+    patience: 12
+    train_fraction: 1.0
+    seeds: confirmation
+    purpose: Reentrenar baseline y mejores estrategias con varias seeds.
+
+strategies:
+  - id: baseline_no_aug
+    description: Control principal sin augmentacion ni compositing.
+    data:
+      train_augment: false
+      train_composite_prob: 0.0
+  - id: aug_geom_photo
+    description: Augmentacion bbox-safe geometrica y fotometrica del dataset.
+    data:
+      train_augment: true
+      train_composite_prob: 0.0
+  - id: aug_geom_photo_composite25
+    description: Augmentacion bbox-safe con 25% de compositing procedural.
+    data:
+      train_augment: true
+      train_composite_prob: 0.25
+  - id: aug_geom_photo_composite40
+    description: Augmentacion bbox-safe con 40% de compositing procedural.
+    data:
+      train_augment: true
+      train_composite_prob: 0.40
+
+selection:
+  primary_score: "0.5 * map50_95_proxy + 0.5 * class_accuracy"
+  tie_breakers:
+    - type_accuracy
+    - face_accuracy
+    - mean_iou
+  promote_to_confirmation:
+    max_strategies: 2
+    include_baseline: true
+    rule: Elegir las mejores estrategias del grid que superen al baseline o queden a menos de 2 puntos porcentuales con mejor robustez jerarquica.
+
+metrics_to_log:
+  train:
+    - train_loss
+    - best_epoch
+    - early_stop_epoch
+    - wall_time_minutes
+  valid:
+    - mean_iou
+    - ap50_proxy
+    - map50_95_proxy
+    - class_accuracy
+    - type_accuracy
+    - face_accuracy
+    - primary_score
+  metadata:
+    - git_commit_or_snapshot
+    - config_path
+    - run_id
+    - seed
+    - strategy
+    - train_fraction
+    - train_manifest
+    - valid_manifest

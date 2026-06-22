@@ -1,0 +1,32 @@
+seed: 42
+device: cuda
+output_dir: runs/experimentos/trusted_texture_yololike/wd_5e-4_composite35_s42_e120
+archive_existing_run: true
+
+data:
+  train_manifest: annotations/experimentos/trusted_coverage_v1/train_manifest.jsonl
+  valid_manifest: annotations/experimentos/trusted_coverage_v1/valid_manifest.jsonl
+  image_size: 320
+  num_workers: 2
+  train_fraction: 1.0
+  min_examples_per_class: 1
+  train_augment: true
+  train_composite_prob: 0.35
+  train_textures_dir: data/dtd/images
+  train_texture_prob: 0.90
+
+model:
+  base_channels: 32
+  num_scales: 3
+
+train:
+  epochs: 120
+  batch_size: 16
+  learning_rate: 0.001
+  min_learning_rate: 0.00001
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  patience: 12
+  bbox_loss_weight: 5.0
+  objectness_loss_weight: 1.0
+  class_loss_weight: 1.0
