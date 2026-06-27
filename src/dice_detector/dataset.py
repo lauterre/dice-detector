@@ -87,6 +87,7 @@ class DiceDetectionDataset(Dataset):
         composite_prob: float = 0.0,
         textures_dir: str | Path | None = None,
         texture_prob: float = 0.85,
+        background_mode: str = "mixed",
     ) -> None:
         self.manifest_path = Path(manifest_path)
         self.root = Path(".")
@@ -96,6 +97,7 @@ class DiceDetectionDataset(Dataset):
         self.composite_prob = composite_prob if augment else 0.0
         self.texture_paths = list_texture_images(textures_dir) if augment and textures_dir else []
         self.texture_prob = texture_prob
+        self.background_mode = background_mode
         self.albumentations = self._build_albumentations() if augment and A is not None else None
 
     @staticmethod
@@ -163,6 +165,7 @@ class DiceDetectionDataset(Dataset):
                 output_size=self.image_size,
                 texture_paths=self.texture_paths,
                 texture_prob=self.texture_prob,
+                background_mode=self.background_mode,
                 seed=None,
             )
             box = torch.tensor(bbox, dtype=torch.float32)

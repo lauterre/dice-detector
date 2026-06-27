@@ -24,6 +24,7 @@ class DicePredictor:
             num_classes=len(self.class_names),
             base_channels=int(self.checkpoint["config"]["model"]["base_channels"]),
             num_scales=int(self.checkpoint["config"]["model"].get("num_scales", 3)),
+            dropout=float(self.checkpoint["config"]["model"].get("dropout", 0.0)),
         ).to(self.device)
         self.model.load_state_dict(self.checkpoint["model_state"])
         self.model.eval()

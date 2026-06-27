@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 *.pyc
+*.egg-info/
 models/
 *.pt
 *.pth
@@ -14,3 +15,5 @@ reports/
 runs/
 models/
 annotations/auto/
+!src/dice_detector/models/
+!src/dice_detector/models/*.py

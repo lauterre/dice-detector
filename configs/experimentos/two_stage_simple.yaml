@@ -1,0 +1,28 @@
+seed: 42
+device: cuda
+output_dir: runs/experimentos/two_stage/simple_s42
+
+data:
+  train_manifest: annotations/experimentos/trusted_coverage_v1/train_manifest.jsonl
+  valid_manifest: annotations/experimentos/trusted_coverage_v1/valid_manifest.jsonl
+  image_size: 320
+  crop_image_size: 160
+  num_workers: 2
+  train_augment: true
+
+model:
+  base_channels: 32
+  face_base_channels: 24
+
+train:
+  epochs: 40
+  batch_size: 16
+  learning_rate: 0.001
+  weight_decay: 0.0005
+  bbox_loss_weight: 3.0
+
+face_train:
+  epochs: 30
+  batch_size: 32
+  learning_rate: 0.001
+  weight_decay: 0.0005

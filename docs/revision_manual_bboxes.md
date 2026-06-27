@@ -74,11 +74,13 @@ Guarda las correcciones en:
 data/bboxes/manual_bbox_overrides.csv
 ```
 
-Y genera una version aplicando las correcciones:
+Al salir con `q` o `Esc`, genera una version aplicando las correcciones:
 
 ```text
 data/bboxes/bboxes_reviewed.csv
 ```
+
+Por rendimiento, el editor OpenCV no reescribe `bboxes_reviewed.csv` despues de cada tecla. Si necesitas ese comportamiento mas conservador, usar `--save-reviewed-each-action`, aunque puede ser lento en carpetas sincronizadas como OneDrive.
 
 Para entrenamiento, conviene usar `bboxes_reviewed.csv` cuando ya haya revisiones manuales.
 

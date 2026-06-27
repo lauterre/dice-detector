@@ -99,9 +99,20 @@ def list_texture_images(root: str | Path | None) -> list[Path]:
     return [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS]
 
 
-def procedural_background(size: int, rng: random.Random) -> np.ndarray:
-    mode = rng.choice(["noise", "wood", "paper", "stripes", "gradient"])
+def procedural_background(size: int, rng: random.Random, mode: str = "mixed") -> np.ndarray:
+    if mode == "mixed":
+        mode = rng.choice(["noise", "wood", "paper", "stripes", "gradient"])
+    elif mode == "simple":
+        mode = rng.choice(["solid", "gradient", "paper"])
     h = w = size
+    if mode == "solid":
+        base = np.array([rng.randint(80, 230) for _ in range(3)], dtype=np.uint8)
+        bg = np.empty((h, w, 3), dtype=np.uint8)
+        bg[:, :] = base
+        if rng.random() < 0.35:
+            noise = np.random.default_rng(rng.randint(0, 2**31 - 1)).normal(0, 3, (h, w, 1))
+            bg = np.clip(bg.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+        return bg
     if mode == "noise":
         base = np.array([rng.randint(70, 220) for _ in range(3)], dtype=np.float32)
         noise = np.random.default_rng(rng.randint(0, 2**31 - 1)).normal(0, rng.uniform(15, 45), (h, w, 3))
@@ -164,13 +175,17 @@ def make_background(
     rng: random.Random,
     texture_paths: list[Path] | None = None,
     texture_prob: float = 0.85,
+    background_mode: str = "mixed",
 ) -> tuple[np.ndarray, str]:
     texture_paths = texture_paths or []
-    if texture_paths and rng.random() < texture_prob:
+    if background_mode == "texture" and not texture_paths:
+        background_mode = "mixed"
+    if background_mode in {"mixed", "texture"} and texture_paths and rng.random() < texture_prob:
         bg = load_texture_background(texture_paths, size, rng)
         if bg is not None:
             return bg, "texture"
-    return procedural_background(size, rng), "procedural"
+    procedural_mode = "mixed" if background_mode == "texture" else background_mode
+    return procedural_background(size, rng, mode=procedural_mode), f"procedural_{procedural_mode}"
 
 
 def extract_die_crop(image_rgb: np.ndarray, bbox: list[int], margin: float = 0.08) -> tuple[np.ndarray, np.ndarray]:
@@ -363,6 +378,7 @@ def augment_detection_sample(
     output_size: int = 480,
     texture_paths: list[Path] | None = None,
     texture_prob: float = 0.85,
+    background_mode: str = "mixed",
     seed: int | None = None,
 ) -> tuple[np.ndarray, list[int], dict[str, Any]]:
     rng = random.Random(seed)
@@ -373,7 +389,13 @@ def augment_detection_sample(
     image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
     crop, mask = extract_die_crop(image_rgb, [int(v) for v in row["bbox"]])
     crop_t, mask_t = transform_crop(crop, mask, rng)
-    background, background_source = make_background(output_size, rng, texture_paths, texture_prob=texture_prob)
+    background, background_source = make_background(
+        output_size,
+        rng,
+        texture_paths,
+        texture_prob=texture_prob,
+        background_mode=background_mode,
+    )
     aug, bbox = paste_with_shadow(background, crop_t, mask_t, rng)
     aug = apply_global_noise(aug, rng)
     meta = {
@@ -440,6 +462,7 @@ def command_samples(args: argparse.Namespace) -> None:
             output_size=args.output_size,
             texture_paths=texture_paths,
             texture_prob=args.texture_prob,
+            background_mode=args.background_mode,
             seed=args.seed + idx,
         )
         label = str(row.get("class_name", ""))
@@ -471,6 +494,11 @@ def main() -> None:
     samples.add_argument("--min-area-ratio", type=float, default=0.025)
     samples.add_argument("--max-area-ratio", type=float, default=0.28)
     samples.add_argument("--texture-prob", type=float, default=1.0)
+    samples.add_argument(
+        "--background-mode",
+        choices=["mixed", "simple", "solid", "gradient", "paper", "noise", "wood", "stripes", "texture"],
+        default="mixed",
+    )
     samples.add_argument("--split", choices=["train", "valid", "validation", "val", "test"], default=None)
     samples.add_argument("--allow-eval-split", action="store_true")
     samples.set_defaults(func=command_samples)

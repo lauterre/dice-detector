@@ -15,6 +15,7 @@ class YoloLikeLoss(nn.Module):
         bbox_weight: float = 5.0,
         obj_weight: float = 1.0,
         cls_weight: float = 1.0,
+        cls_label_smoothing: float = 0.0,
     ) -> None:
         super().__init__()
         self.num_classes = num_classes
@@ -22,6 +23,7 @@ class YoloLikeLoss(nn.Module):
         self.bbox_weight = bbox_weight
         self.obj_weight = obj_weight
         self.cls_weight = cls_weight
+        self.cls_label_smoothing = cls_label_smoothing
 
     def forward(self, outputs: list[torch.Tensor], targets: list[dict]) -> tuple[torch.Tensor, dict[str, float]]:
         device = outputs[0].device
@@ -62,7 +64,11 @@ class YoloLikeLoss(nn.Module):
                 pred_box_tensor = torch.stack(pred_boxes)
                 target_box_tensor = torch.stack(target_boxes)
                 total_box = total_box + giou_loss(pred_box_tensor, target_box_tensor).mean()
-                total_cls = total_cls + F.cross_entropy(torch.cat(cls_preds), torch.cat(cls_targets))
+                total_cls = total_cls + F.cross_entropy(
+                    torch.cat(cls_preds),
+                    torch.cat(cls_targets),
+                    label_smoothing=self.cls_label_smoothing,
+                )
 
         n_scales = max(len(outputs), 1)
         loss = (

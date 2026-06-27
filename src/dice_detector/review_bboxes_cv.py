@@ -273,6 +273,7 @@ class EditorState:
     reviewed_output: Path
     reviewer: str
     max_side: int
+    save_reviewed_each_action: bool
     index: int = 0
     box: tuple[int, int, int, int] | None = None
     drawing: bool = False
@@ -334,13 +335,15 @@ class EditorState:
             "original_bbox_confidence": row.get("bbox_confidence", ""),
         }
         self.overrides = append_or_replace_override(self.overrides_path, self.overrides, override)
-        save_reviewed(self.all_rows, self.overrides, self.reviewed_output)
+        if self.save_reviewed_each_action:
+            save_reviewed(self.all_rows, self.overrides, self.reviewed_output)
         self.message = f"Saved {status}: {row['image_id']}"
 
     def remove_current_override(self) -> None:
         row = self.current_row()
         self.overrides = remove_override(self.overrides_path, self.overrides, str(row["image_id"]))
-        save_reviewed(self.all_rows, self.overrides, self.reviewed_output)
+        if self.save_reviewed_each_action:
+            save_reviewed(self.all_rows, self.overrides, self.reviewed_output)
         self.box = int_box(row)
         self.message = f"Removed override: {row['image_id']}"
 
@@ -428,6 +431,11 @@ def main() -> None:
     parser.add_argument("--low-conf-threshold", type=float, default=0.55)
     parser.add_argument("--reviewer", default="manual")
     parser.add_argument("--max-side", type=int, default=900)
+    parser.add_argument(
+        "--save-reviewed-each-action",
+        action="store_true",
+        help="Rewrite bboxes_reviewed.csv after every save. Slower, but keeps the full reviewed CSV current if the app is killed.",
+    )
     args = parser.parse_args()
 
     all_rows = load_data(Path(args.bboxes), Path(args.quality))
@@ -448,6 +456,7 @@ def main() -> None:
         reviewed_output=Path(args.reviewed_output),
         reviewer=args.reviewer,
         max_side=args.max_side,
+        save_reviewed_each_action=args.save_reviewed_each_action,
     )
     state.load_current_image()
 

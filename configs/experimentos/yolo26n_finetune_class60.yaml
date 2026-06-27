@@ -1,0 +1,19 @@
+model: yolo26n.pt
+data: data/ultralytics/dice_class60/data.yaml
+
+train:
+  epochs: 80
+  imgsz: 640
+  batch: 16
+  device: 0
+  workers: 2
+  project: runs/experimentos/ultralytics
+  name: yolo26n_class60_s42
+  pretrained: true
+  seed: 42
+  patience: 15
+  optimizer: auto
+  lr0: 0.001
+  cos_lr: true
+  cache: false
+  plots: true

@@ -28,6 +28,7 @@ def main() -> None:
     model = YoloLikeDetector(
         num_classes=len(class_names),
         base_channels=int(checkpoint["config"]["model"]["base_channels"]),
+        dropout=float(checkpoint["config"]["model"].get("dropout", 0.0)),
     ).to(device)
     model.load_state_dict(checkpoint["model_state"])
     model.eval()
