@@ -5,3 +5,5 @@ numpy==2.2.6
 pillow==12.3.0
 opencv-python-headless==4.11.0.86
 PyYAML==6.0.3
+streamlit-webrtc==0.79.1
+av==16.1.0

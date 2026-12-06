@@ -1,13 +1,17 @@
-"""Mobile photo demo. Uses the project's unchanged inference pipeline."""
+"""Photo and live-camera demo using the unchanged final inference pipeline."""
 from __future__ import annotations
 
 import io
+import os
 import sys
 import threading
+import time
 import warnings
 from pathlib import Path
 
 import numpy as np
+import av
+import cv2
 import streamlit as st
 import torch
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
@@ -47,19 +51,122 @@ def annotate(image: Image.Image, prediction: dict) -> Image.Image:
     return result
 
 
+class LiveDetector:
+    """Per-session callback. No Streamlit calls or image persistence in this thread."""
+    def __init__(self, predictor, model_lock, interval=0.2):
+        self.predictor = predictor
+        self.model_lock = model_lock
+        self.interval = interval
+        self.next_update = 0.0
+        self.last_output = None
+        self.state_lock = threading.Lock()
+
+    def reset(self):
+        with self.state_lock:
+            self.last_output = None
+            self.next_update = 0.0
+
+    def __call__(self, frame):
+        with self.state_lock:
+            image = frame.to_ndarray(format='rgb24')
+            # Bound work even when a browser ignores requested capture dimensions.
+            h, w = image.shape[:2]
+            if max(h, w) > 640:
+                scale = 640 / max(h, w)
+                image = cv2.resize(image, (round(w * scale), round(h * scale)))
+            now = time.monotonic()
+            if (now < self.next_update and self.last_output is not None
+                    and self.last_output.shape == image.shape):
+                # Repeat the matching annotated image, never paste an old box
+                # onto a new image. This is not temporal tracking.
+                output = self.last_output
+            elif self.model_lock.acquire(blocking=False):
+                try:
+                    prediction = self.predictor.predict_array(image)
+                    output = np.array(annotate(Image.fromarray(image), prediction))
+                    label = f"{prediction['die_type']}  valor {prediction['face_value']}  score {prediction['score']:.2f}"
+                    cv2.rectangle(output, (0, 0), (output.shape[1], 32), (15, 25, 35), -1)
+                    cv2.putText(output, label, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
+                    self.last_output = output
+                except Exception:
+                    self.last_output = None
+                    output = image.copy()
+                    cv2.putText(output, 'No se pudo analizar. Detene y reinicia.', (8, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 80, 80), 1)
+                finally:
+                    self.next_update = time.monotonic() + self.interval
+                    self.model_lock.release()
+            else:
+                output = image.copy()
+                cv2.putText(output, 'Servidor ocupado. Esperando...', (8, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 180, 60), 1)
+            result = av.VideoFrame.from_ndarray(output, format='rgb24')
+            result.pts = frame.pts
+            if frame.time_base is not None:
+                result.time_base = frame.time_base
+            return result
+
+
+def live_camera():
+    from streamlit_webrtc import WebRtcMode, webrtc_streamer
+
+    st.caption('Video experimental. Presioná START y permití el acceso a la cámara. STOP corta la transmisión. No se solicita micrófono.')
+    st.caption('Las imágenes viajan al servidor para analizarlas. La app no graba el video ni guarda fotos en archivos.')
+    # Access secrets to load top-level values into the environment, if configured.
+    try:
+        st.secrets.to_dict()
+    except FileNotFoundError:
+        pass
+    has_turn = bool(os.environ.get('CLOUDFLARE_TURN_KEY_ID') and os.environ.get('CLOUDFLARE_TURN_KEY_API_TOKEN'))
+    if not has_turn:
+        st.warning('Conexión directa sin TURN: puede fallar en datos móviles, redes de la facultad o en el alojamiento. Si no conecta, usá fotos y avisá al responsable de la demo.')
+    try:
+        predictor, lock = load_model()
+    except Exception:
+        st.error('No pude cargar el modelo. Probá nuevamente en unos instantes.')
+        return
+    if 'live_detector' not in st.session_state:
+        st.session_state.live_detector = LiveDetector(predictor, lock)
+    detector = st.session_state.live_detector
+    try:
+        webrtc_streamer(
+            key='dice-live', mode=WebRtcMode.SENDRECV,
+            # None enables short-lived Cloudflare TURN credentials on the server.
+            rtc_configuration=None if has_turn else {
+                'iceServers': [{'urls': ['stun:stun.l.google.com:19302']}],
+            },
+            media_stream_constraints={'video': {
+                'facingMode': {'ideal': 'environment'},
+                'width': {'ideal': 640}, 'height': {'ideal': 480},
+                'frameRate': {'ideal': 8, 'max': 10},
+            }, 'audio': False},
+            video_frame_callback=detector, on_video_ended=detector.reset,
+            async_processing=True, sendback_audio=False,
+            video_html_attrs={'autoPlay': True, 'playsInline': True, 'muted': True},
+        )
+    except Exception:
+        st.error('No se pudo iniciar el video. Revisá la configuración de conexión o usá una foto.')
+    st.caption('Una detección por imagen, sin seguimiento temporal. El servidor limita las actualizaciones para compartir recursos. El score no es un porcentaje de certeza.')
+
+
 def main():
     st.set_page_config(page_title='Detector de dados', page_icon='🎲', layout='centered')
     st.title('Detector de dados')
-    st.write('Sacá una foto de un dado o elegí una imagen de tu celular.')
+    st.write('Subí una foto, tomá una captura o probá la cámara en vivo.')
     st.caption('Proyecto de Aprendizaje Profundo · Lautaro Terreno')
     st.info('Un dado principal por foto. Tipos: d4, d6, d8, d10, d12 y d20. Procurá que los números se vean con claridad.')
-    mode = st.radio('Entrada', ['Subir foto', 'Usar cámara'], horizontal=True)
+    mode = st.radio('Entrada', ['Subir foto', 'Usar cámara', 'Cámara en vivo'], horizontal=True)
+    upload = None
     if mode == 'Subir foto':
         upload = st.file_uploader('Foto del dado', type=['jpg', 'jpeg', 'png', 'webp'], help='Hasta 10 MB y 20 megapíxeles. Si tu teléfono usa HEIC, exportá la foto a JPG.')
-    else:
+    elif mode == 'Usar cámara':
         upload = st.camera_input('Tomar foto')
         st.caption('Si la cámara no abre, permití su uso en el navegador o elegí «Subir foto».')
-    st.caption('La foto se envía al servidor para analizarla. Esta app no la guarda en archivos ni en una base de datos. No subas información personal.')
+    else:
+        live_camera()
+    if mode != 'Cámara en vivo':
+        detector = st.session_state.pop('live_detector', None)
+        if detector is not None:
+            detector.reset()
+        st.caption('La foto se envía al servidor para analizarla. Esta app no la guarda en archivos ni en una base de datos. No subas información personal.')
     if upload is not None:
         try:
             photo = read_photo(upload.getvalue())
