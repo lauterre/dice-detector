@@ -1,0 +1,7 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+streamlit==1.59.1
+numpy==2.2.6
+pillow==12.3.0
+opencv-python-headless==4.11.0.86
+PyYAML==6.0.3
