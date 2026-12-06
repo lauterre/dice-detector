@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import io
+import base64
+import html
 import os
 import sys
 import threading
@@ -49,6 +51,32 @@ def annotate(image: Image.Image, prediction: dict) -> Image.Image:
         width=max(3, round(min(image.size) / 150)),
     )
     return result
+
+
+def photo_html(image: Image.Image, caption: str) -> str:
+    """Inline preview avoids a separate /media request to temporary server storage.
+
+    Resize only the displayed copy, never the image used for model inference.
+    Nothing is written to disk or placed in a shared image cache.
+    """
+    preview = image.copy()
+    preview.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    preview.save(buffer, format='PNG')
+    encoded = base64.b64encode(buffer.getvalue()).decode('ascii')
+    safe_caption = html.escape(caption, quote=True)
+    return (
+        '<figure style="margin:0 0 1rem 0">'
+        f'<img src="data:image/png;base64,{encoded}" alt="{safe_caption}" '
+        f'width="{preview.width}" height="{preview.height}" '
+        'style="display:block;width:100%;height:auto;border-radius:8px">'
+        f'<figcaption style="text-align:center;margin-top:0.5rem">{safe_caption}</figcaption>'
+        '</figure>'
+    )
+
+
+def show_photo(image: Image.Image, caption: str):
+    st.markdown(photo_html(image, caption), unsafe_allow_html=True)
 
 
 class LiveDetector:
@@ -173,7 +201,7 @@ def main():
         except (ValueError, UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
             st.error(str(exc) if isinstance(exc, ValueError) else 'No pude abrir la foto. Probá con un JPG o PNG de menor tamaño.')
             return
-        st.image(photo, caption='Foto a analizar', width='stretch')
+        show_photo(photo, 'Foto a analizar')
         if st.button('Analizar dado', type='primary', width='stretch'):
             try:
                 predictor, lock = load_model()
@@ -183,7 +211,7 @@ def main():
                 st.error('No se pudo completar la predicción. Probá nuevamente en unos instantes.')
                 return
             st.subheader(f"{prediction['die_type']} · Resultado: {prediction['face_value']}")
-            st.image(annotate(photo, prediction), caption='Caja propuesta por el modelo', width='stretch')
+            show_photo(annotate(photo, prediction), 'Caja propuesta por el modelo')
             st.caption(f"Score conjunto: {prediction['score']:.3f}. Combina objectness y probabilidad de clase; no es un porcentaje de certeza.")
     with st.expander('Sobre el modelo y sus límites'):
         st.write('Es el checkpoint final del informe, seleccionado en la época 117. La red se entrenó desde cero y propone una sola caja y una clase combinada de tipo y resultado.')
