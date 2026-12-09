@@ -16,9 +16,11 @@ def validate_manifest(path: Path, expected_image_size: int | None = None) -> tup
         image_path = Path(row["image_path"])
         if not image_path.exists():
             errors.append(f"{path}:{i} missing image {image_path}")
-        elif expected_image_size is not None:
+        else:
             with Image.open(image_path) as image:
-                if image.size != (expected_image_size, expected_image_size):
+                if image.size != (row.get("width"), row.get("height")):
+                    errors.append(f"{path}:{i} metadata size {(row.get('width'), row.get('height'))} != physical size {image.size}")
+                if expected_image_size is not None and image.size != (expected_image_size, expected_image_size):
                     errors.append(f"{path}:{i} image size {image.size} != {expected_image_size}x{expected_image_size}")
         bbox = row.get("bbox")
         if not bbox or len(bbox) != 4:
@@ -31,7 +33,8 @@ def validate_manifest(path: Path, expected_image_size: int | None = None) -> tup
             errors.append(f"{path}:{i} invalid bbox {bbox} for {width}x{height}")
         if "class_id" not in row or "class_name" not in row:
             errors.append(f"{path}:{i} missing class metadata")
-        groups.add(str(row.get("source_clip_id") or row.get("die_instance_id")))
+        groups.add(str(row.get("split_group_id") or row.get("visual_batch_id")
+                       or row.get("source_clip_id") or row.get("die_instance_id")))
     return len(rows), errors, groups
 
 

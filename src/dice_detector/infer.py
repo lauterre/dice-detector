@@ -17,7 +17,10 @@ from .utils import resolve_device
 class DicePredictor:
     def __init__(self, checkpoint_path: str | Path, device: str = "auto") -> None:
         self.device = resolve_device(device)
-        self.checkpoint = torch.load(checkpoint_path, map_location=self.device)
+        try:
+            self.checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=True)
+        except TypeError:
+            self.checkpoint = torch.load(checkpoint_path, map_location=self.device)
         self.class_names = self.checkpoint["class_names"]
         self.image_size = int(self.checkpoint["config"]["data"]["image_size"])
         self.model = YoloLikeDetector(

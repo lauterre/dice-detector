@@ -30,3 +30,39 @@ pip install -e .
 - Validacion y test no usan augmentacion sintetica.
 - Validacion y test usan solo resize/pad deterministico y normalizacion a tensor.
 - La metrica `map50_95_proxy` implementada es una aproximacion para el caso de una prediccion y un objeto por imagen; para el reporte final se puede reemplazar por TorchMetrics mAP si se desea una metrica COCO completa.
+
+## Evaluación del modelo final
+
+El checkpoint final es `runs/final/yololike_reviewed_dtd90_cp35_lr5e-4_wd5e-4_s42/best.pt`.
+Se distinguen tres lecturas de las etiquetas:
+
+- Clasificación sin IoU: compara la etiqueta emitida con la real. Es la lectura de las matrices de confusión.
+- Clasificación con rechazo por IoU: una caja con IoU < 0,50 se sustituye por una etiqueta de rechazo. Cuenta como falso negativo de la clase real, sin atribuir un falso positivo a la clase rechazada. Los campos explícitos son `*_macro_f1_rejected_iou50`.
+- Detección a IoU 0,50: un verdadero positivo requiere caja y etiqueta correctas. Toda caja no emparejada aporta un falso positivo y todo objeto no detectado un falso negativo. Se publica como `*_detection_macro_f1_iou50`.
+
+El grid search, el early stopping y la selección de la época 117 emplean el score
+`0.4 * map50_95_proxy + 0.4 * class_macro_f1_rejected_iou50 + 0.2 * type_macro_f1_rejected_iou50`.
+Se conserva ese criterio y el checkpoint; el F1 de detección se incorpora como evaluación complementaria, no como una nueva selección basada en test.
+Los antiguos `class_macro_f1`/`type_macro_f1` de los historiales de entrenamiento son aliases de las métricas con rechazo. En `evaluate_split`, las claves sin sufijo son clasificación sin IoU y `*_macro_f1_iou50` son aliases con rechazo.
+
+Los resultados de test están en `test_evaluation/`; el resumen de validación con las tres definiciones está en `validation_evaluation/`, dentro de la carpeta del modelo final. Las curvas y el grid conservan sus valores históricos.
+
+## Sincronización de imágenes y anotaciones
+
+El control de dimensiones compara cada imagen física con su manifiesto. Las 57 imágenes especiales de Kaggle (32 d20 y 25 d6) se almacenan en 480 × 480. La sincronización conserva 41 cajas manuales ya expresadas en ese tamaño y reescala 16 cajas: 15 de entrenamiento y una de test. No modifica píxeles, clases ni grupos de partición.
+
+```powershell
+python -m dice_detector.synchronize_annotations
+python -m dice_detector.synchronize_annotations --apply
+python -m dice_detector.validate_dataset --train annotations/reviewed/train_manifest.jsonl --valid annotations/reviewed/valid_manifest.jsonl --test annotations/reviewed/test_manifest.jsonl --expected-image-size 480
+```
+
+El primer comando simula; `--apply` crea un respaldo y es idempotente. Las decisiones sobre las cajas manuales están en `configs/annotation_coordinate_spaces.json`, respaldadas por inspección visual.
+El snapshot anterior de anotaciones, la evaluación anterior y el informe anterior se conservan en `reports/dataset_synchronization_20261120/originals/`.
+El checkpoint no se reentrenó: sincronizar el manifiesto actual no modifica el efecto de las 15 cajas del snapshot de entrenamiento. Los resultados actuales describen ese modelo fijo, evaluado con las anotaciones de test sincronizadas.
+
+```powershell
+python -m dice_detector.evaluate_split --checkpoint runs/final/yololike_reviewed_dtd90_cp35_lr5e-4_wd5e-4_s42/best.pt --manifest annotations/reviewed/test_manifest.jsonl --output-dir runs/final/yololike_reviewed_dtd90_cp35_lr5e-4_wd5e-4_s42/test_evaluation --split-name test --num-workers 0
+python scripts/refresh_validation_metrics.py
+python -m unittest discover -s tests -v
+```

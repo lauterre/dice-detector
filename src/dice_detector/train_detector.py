@@ -211,8 +211,8 @@ def main() -> None:
         metrics = evaluate_detector(model, valid_loader, device, class_names, image_size)
         score = (
             metrics["map50_95_proxy"] * 0.40
-            + metrics.get("class_macro_f1", metrics["class_accuracy"]) * 0.40
-            + metrics.get("type_macro_f1", metrics["type_accuracy"]) * 0.20
+            + metrics["class_macro_f1_rejected_iou50"] * 0.40
+            + metrics["type_macro_f1_rejected_iou50"] * 0.20
         )
         epoch_record = {
             "epoch": epoch,

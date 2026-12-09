@@ -1,6 +1,6 @@
 seed: 42
 device: auto
-output_dir: runs/experimentos/reviewed_simple_backgrounds/simple_cp35_wd_5e-4_s42
+output_dir: runs/experimentos/reviewed_simple_backgrounds/lr5e-4_wd5e-4_simple_cp35_s42
 archive_existing_run: true
 
 data:
@@ -18,11 +18,12 @@ data:
 model:
   base_channels: 32
   num_scales: 3
+  dropout: 0.0
 
 train:
   epochs: 100
   batch_size: 16
-  learning_rate: 0.001
+  learning_rate: 0.0005
   min_learning_rate: 0.00001
   weight_decay: 0.0005
   warmup_epochs: 3
@@ -30,3 +31,4 @@ train:
   bbox_loss_weight: 5.0
   objectness_loss_weight: 1.0
   class_loss_weight: 1.0
+  class_label_smoothing: 0.0

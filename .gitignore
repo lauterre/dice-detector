@@ -17,3 +17,21 @@ models/
 annotations/auto/
 !src/dice_detector/models/
 !src/dice_detector/models/*.py
+
+# Local caches, renders, build outputs and backups.
+.tmp*/
+tmp/
+output/
+docs/respaldos/
+docs/* - copia.docx
+docs/Informe Final_LautaroTerreno_JimenaRinaldi.docx
+docs/*.ps1
+~$*
+.env
+.env.*
+!.env.example
+secrets.toml
+
+# Public Streamlit configuration (never secrets).
+!deployment/web/.streamlit/
+!deployment/web/.streamlit/config.toml

@@ -171,6 +171,13 @@ class DiceDetectionDataset(Dataset):
             box = torch.tensor(bbox, dtype=torch.float32)
         else:
             image = np.array(Image.open(resolve_image_path(row["image_path"])).convert("RGB"))
+            actual_size = (image.shape[1], image.shape[0])
+            if actual_size != (row["width"], row["height"]):
+                raise ValueError(
+                    f"Image/annotation size mismatch for {row['image_path']}: "
+                    f"image={actual_size}, annotation={(row['width'], row['height'])}. "
+                    "Synchronize the manifest before training or evaluating."
+                )
             image, box = resize_image_and_box(image, row["bbox"], self.image_size)
         image, box = self._augment(image, box)
         target = {

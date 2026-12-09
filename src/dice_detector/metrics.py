@@ -1,9 +1,39 @@
 from __future__ import annotations
 
+from collections import Counter
+from typing import Hashable, Sequence
+
 import torch
 from sklearn.metrics import balanced_accuracy_score, f1_score
 
 from .utils import box_iou_xyxy
+
+
+def single_object_detection_f1(
+    y_true: Sequence[Hashable],
+    y_pred: Sequence[Hashable],
+    matched: Sequence[bool],
+    labels: Sequence[Hashable],
+) -> dict[str, float]:
+    """F1 for one GT and one emitted prediction per image, at a fixed IoU.
+
+    A TP requires both the correct label and sufficient overlap. An unmatched
+    prediction contributes an FP to its predicted class and an FN to the GT
+    class. This differs from classification with rejected predictions, where
+    an unmatched box is replaced by a sentinel outside the evaluated classes.
+    """
+    if not (len(y_true) == len(y_pred) == len(matched)):
+        raise ValueError("Labels and IoU matches must have the same length")
+    support = Counter(y_true)
+    emitted = Counter(y_pred)
+    tp = Counter(t for t, p, ok in zip(y_true, y_pred, matched) if ok and t == p)
+    f1 = {label: 2 * tp[label] / (support[label] + emitted[label])
+          if support[label] + emitted[label] else 0.0 for label in labels}
+    total = sum(support[label] for label in labels)
+    return {
+        "macro_f1": sum(f1.values()) / max(len(labels), 1),
+        "weighted_f1": sum(f1[label] * support[label] for label in labels) / max(total, 1),
+    }
 
 
 class DetectionStats:
@@ -21,6 +51,10 @@ class DetectionStats:
         self.pred_face_labels: list[int] = []
         self.type_to_id: dict[str, int] = {}
         self.face_to_id: dict[str, int] = {}
+        self.raw_class_labels: list[int] = []
+        self.raw_type_labels: list[int] = []
+        self.raw_face_labels: list[int] = []
+        self.class_labels: list[int] = []
 
     def update(
         self,
@@ -50,6 +84,10 @@ class DetectionStats:
             self.face_to_id[pred_face] = len(self.face_to_id)
 
         self.true_class_labels.append(true_label)
+        self.class_labels = list(range(len(class_names)))
+        self.raw_class_labels.append(pred_label)
+        self.raw_type_labels.append(self.type_to_id[pred_type])
+        self.raw_face_labels.append(self.face_to_id[pred_face])
         self.pred_class_labels.append(pred_label if matched else -1)
         self.true_type_labels.append(self.type_to_id[true_type])
         self.pred_type_labels.append(self.type_to_id[pred_type] if matched else -1)
@@ -80,7 +118,7 @@ class DetectionStats:
         class_scores = self._f1_and_balanced_accuracy(
             self.true_class_labels,
             self.pred_class_labels,
-            labels=list(range(len(set(self.true_class_labels)))),
+            labels=self.class_labels,
         )
         type_scores = self._f1_and_balanced_accuracy(
             self.true_type_labels,
@@ -92,7 +130,7 @@ class DetectionStats:
             self.pred_face_labels,
             labels=list(range(len(self.face_to_id))),
         )
-        return {
+        result = {
             "mean_iou": float(ious.mean()),
             "ap50_proxy": float((ious >= 0.5).float().mean()),
             "map50_95_proxy": float(map_proxy),
@@ -109,3 +147,16 @@ class DetectionStats:
             "face_weighted_f1": face_scores["weighted_f1"],
             "face_balanced_accuracy": face_scores["balanced_accuracy"],
         }
+        # Preserve the historical keys for saved runs/notebooks. These are
+        # rejection-based classification scores, NOT conventional detection F1.
+        matched = [iou >= 0.5 for iou in self.ious]
+        for kind, truth, raw, labels, rejected in (
+            ("class", self.true_class_labels, self.raw_class_labels, self.class_labels, class_scores),
+            ("type", self.true_type_labels, self.raw_type_labels, list(range(len(self.type_to_id))), type_scores),
+            ("face", self.true_face_labels, self.raw_face_labels, list(range(len(self.face_to_id))), face_scores),
+        ):
+            detection = single_object_detection_f1(truth, raw, matched, labels)
+            for averaging in ("macro_f1", "weighted_f1"):
+                result[f"{kind}_{averaging}_rejected_iou50"] = rejected[averaging]
+                result[f"{kind}_detection_{averaging}_iou50"] = detection[averaging]
+        return result

@@ -386,6 +386,9 @@ def augment_detection_sample(
     image_bgr = cv2.imread(str(image_path))
     if image_bgr is None:
         raise FileNotFoundError(image_path)
+    actual_size = (image_bgr.shape[1], image_bgr.shape[0])
+    if "width" in row and "height" in row and actual_size != (row["width"], row["height"]):
+        raise ValueError(f"Image/annotation size mismatch for {image_path}: {actual_size}; synchronize the manifest")
     image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
     crop, mask = extract_die_crop(image_rgb, [int(v) for v in row["bbox"]])
     crop_t, mask_t = transform_crop(crop, mask, rng)

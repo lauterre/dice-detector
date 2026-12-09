@@ -1,0 +1,13 @@
+{
+  "description": "Manual boxes visually verified on the 480x480 images; keep their pixel coordinates while synchronizing stale dimensions. Applies only to boxes identical to the reviewed manual annotation, not to automatic proposals for the same image.",
+  "verified_current_pixel_manual_ids": [
+    "img_014684", "img_014706", "img_014846", "img_014859", "img_014876",
+    "img_014877", "img_014878", "img_014879", "img_014880", "img_014921",
+    "img_014939", "img_014940", "img_014941", "img_014988", "img_014989",
+    "img_014991", "img_014992", "img_014993", "img_015016", "img_015019",
+    "img_015033", "img_015074", "img_015075", "img_015086", "img_015087",
+    "img_015416", "img_015495", "img_015592", "img_015674", "img_015773",
+    "img_015798", "img_015869", "img_015871", "img_015872", "img_015874",
+    "img_015982", "img_015983", "img_015985", "img_015987", "img_015988", "img_015989"
+  ]
+}

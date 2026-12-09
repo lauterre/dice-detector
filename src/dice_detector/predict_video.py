@@ -9,8 +9,35 @@ import cv2
 from .infer import DicePredictor, draw_prediction
 
 
+BACKENDS = {
+    "any": cv2.CAP_ANY,
+    "msmf": cv2.CAP_MSMF,
+    "dshow": cv2.CAP_DSHOW,
+    "ffmpeg": cv2.CAP_FFMPEG,
+}
+
+
 def parse_source(value: str) -> int | str:
     return int(value) if value.isdigit() else value
+
+
+def open_capture(source: int | str, backend: str) -> cv2.VideoCapture:
+    if backend != "auto":
+        return cv2.VideoCapture(source, BACKENDS[backend])
+
+    if isinstance(source, int):
+        for candidate in ("dshow", "msmf", "any"):
+            cap = cv2.VideoCapture(source, BACKENDS[candidate])
+            if cap.isOpened():
+                return cap
+            cap.release()
+    else:
+        for candidate in ("ffmpeg", "any"):
+            cap = cv2.VideoCapture(source, BACKENDS[candidate])
+            if cap.isOpened():
+                return cap
+            cap.release()
+    return cv2.VideoCapture(source)
 
 
 def main() -> None:
@@ -19,13 +46,15 @@ def main() -> None:
     parser.add_argument("--source", default="0", help="Webcam index or video path.")
     parser.add_argument("--output", default=None, help="Optional output video path.")
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--backend", choices=["auto", *BACKENDS.keys()], default="auto")
     parser.add_argument("--display", action="store_true", help="Show an OpenCV preview window.")
     args = parser.parse_args()
 
     predictor = DicePredictor(args.checkpoint, args.device)
-    cap = cv2.VideoCapture(parse_source(args.source))
+    source = parse_source(args.source)
+    cap = open_capture(source, args.backend)
     if not cap.isOpened():
-        raise SystemExit(f"Could not open source {args.source}")
+        raise SystemExit(f"Could not open source {args.source} with backend={args.backend}")
 
     writer = None
     if args.output:

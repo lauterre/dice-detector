@@ -1,0 +1,35 @@
+seed: 42
+device: auto
+output_dir: runs/final/yololike_reviewed_dtd90_cp35_lr5e-4_wd5e-4_s42
+archive_existing_run: true
+
+data:
+  train_manifest: annotations/reviewed/train_manifest.jsonl
+  valid_manifest: annotations/reviewed/valid_manifest.jsonl
+  image_size: 320
+  num_workers: 2
+  train_fraction: 1.0
+  min_examples_per_class: 1
+  train_augment: true
+  train_composite_prob: 0.35
+  train_background_mode: mixed
+  train_textures_dir: data/dtd/images
+  train_texture_prob: 0.90
+
+model:
+  base_channels: 32
+  num_scales: 3
+  dropout: 0.0
+
+train:
+  epochs: 300
+  batch_size: 16
+  learning_rate: 0.0005
+  min_learning_rate: 0.00001
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  patience: 15
+  bbox_loss_weight: 5.0
+  objectness_loss_weight: 1.0
+  class_loss_weight: 1.0
+  class_label_smoothing: 0.0
